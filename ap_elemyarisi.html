@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AP Eleme Yarışı - Full Edition</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/canvas-confetti/1.6.0/confetti.browser.min.js"></script>
+  <style>
+    body { font-family: Arial, sans-serif; background:#eef2f3; margin:0; padding:20px; display:flex; justify-content:center; }
+    .container { max-width:600px; width:100%; background:white; padding:20px; border-radius:20px; box-shadow:0 6px 25px rgba(0,0,0,0.15); }
+    h2 { text-align:center; }
+    .question { font-size:20px; font-weight:bold; margin-bottom:15px; }
+    .option { background:#eaeaea; padding:12px; border-radius:10px; margin:8px 0; cursor:pointer; transition:.2s; }
+    .option:hover { transform:scale(1.03); background:#d5d5d5; }
+    .correct { background:#b2ffb2 !important; }
+    .wrong { background:#ffb2b2 !important; }
+    .btn { width:100%; padding:12px; border-radius:10px; border:none; font-size:17px; cursor:pointer; margin-top:10px; }
+    #timer { text-align:center; font-size:22px; font-weight:bold; margin-bottom:10px; }
+  </style>
+</head>
+<body>
+<div class="container">
+  <h2>AP ELEME YARIŞI</h2>
+
+  <div id="entry">
+    <p>İsmini yaz:</p>
+    <input id="nameInput" class="btn" placeholder="İsim" />
+    <button class="btn" style="background:#2196f3;color:white;" onclick="beHost()">Ev Sahibi Ol</button>
+    <button class="btn" style="background:#4caf50;color:white;" onclick="joinAsPlayer()">Oyuncu Olarak Katıl</button>
+  </div>
+
+  <div id="hostPanel" style="display:none; text-align:center;">
+    <h3>Ev Sahibi Paneli</h3>
+    <p id="playerCount">Katılan kişi: 0</p>
+    <button class="btn" style="background:#673ab7;color:white;" onclick="startGameForAll()">Yarışı Başlat</button>
+  </div>
+
+  <div id="game" style="display:none;">
+    <div id="timer">⏳</div>
+    <div id="roundBox" style="font-weight:bold; text-align:center; margin-bottom:10px;"></div>
+    <div id="questionBox" class="question"></div>
+    <div id="options"></div>
+    <button id="nextBtn" class="btn" style="background:#4caf50;color:white; display:none;" onclick="loadNext()">Sonraki Soru</button>
+  </div>
+
+  <div id="final" style="display:none; text-align:center;"></div>
+</div>
+
+<script>
+let myName="";
+let isHost=false;
+let eliminated=false;
+let round=1;
+let qIndex=0;
+let joinedPlayers=[];
+let rank=[];
+let startTime=null;
+let timer;
+
+const questions={
+  1:[
+    {q:"Emziren kadınlarda önerilmeyen yöntem?",options:["KOK","RİA","Kondom","POP"],answer:0},
+    {q:"Doğum sonrası hormonal yöntem ne zaman başlanabilir?",options:["Hemen","6 hafta sonra","1 yıl sonra","Asla"],answer:1}
+  ],
+  2:[
+    {q:"Gençlerde CYBE için en önemli korunma yöntemi?",options:["RİA","Kondom","Ligasyon","İmplant"],answer:1},
+    {q:"Nullipar nedir?",options:["Doğum yapmamış","İkiz doğurmuş","Menopozda","Erkek partner"],answer:0}
+  ],
+  3:[
+    {q:"Acil kontrasepsiyon en etkilisi?",options:["KOK","Bakırlı RİA","Doğal","Takvim yöntemi"],answer:1},
+    {q:"LNG-RİA ne salgılar?",options:["Testosteron","Östrojen","Levonorgestrel","Hiçbir şey"],answer:2}
+  ],
+  4:[
+    {q:"Menopoz ortalama kaç yaş?",options:["35","42","50","58"],answer:2},
+    {q:"Tüp ligasyonu nedir?",options:["Geçici yöntem","Hap","Kalıcı sterilizasyon","Spermi öldürme"],answer:2}
+  ]
+};
+
+function beHost(){
+  isHost=true;
+  myName=document.getElementById("nameInput").value.trim();
+  if(!myName) return alert("İsim yaz!");
+  document.getElementById("entry").style.display="none";
+  document.getElementById("hostPanel").style.display="block";
+  updatePlayerCount();
+}
+
+function joinAsPlayer(){
+  myName=document.getElementById("nameInput").value.trim();
+  if(!myName) return alert("İsim yaz!");
+  joinedPlayers.push(myName);
+  document.getElementById("entry").style.display="none";
+  alert("Ev sahibi başlatınca yarışma açılır.");
+}
+
+function updatePlayerCount(){
+  document.getElementById("playerCount").innerText="Katılan kişi: "+joinedPlayers.length;
+}
+
+function startGameForAll(){
+  // big 3-2-1 intro animation
+  let intro=3;
+  const timerDiv=document.getElementById("timer");
+  timerDiv.style.fontSize="48px";
+  timerDiv.style.transition="0.2s";
+  const introInterval=setInterval(()=>{
+    if(intro>0){
+      timerDiv.innerText="⏳ "+intro;
+      timerDiv.style.transform="scale(1.4)";
+      setTimeout(()=>{ timerDiv.style.transform="scale(1)"; },150);
+      intro--;
+    } else {
+      clearInterval(introInterval);
+      timerDiv.style.fontSize="24px";
+      setTimeout(()=>{ document.getElementById("hostPanel").style.display="none"; startGame(); },300);
+    }
+  },700);
+}
+
+function startGame(){
+  document.getElementById("game").style.display="block";
+  eliminated=false;
+  round=1;
+  qIndex=0;
+  loadQuestion();
+}
+
+function loadQuestion(){
+  startTimer();
+  const q=questions[round][qIndex];
+  document.getElementById("roundBox").innerText="ROUND "+round;
+  document.getElementById("questionBox").innerText=q.q;
+  const opt=document.getElementById("options"); opt.innerHTML="";
+  q.options.forEach((o,i)=>{
+    const div=document.createElement("div");
+    div.classList.add("option");
+    div.innerText=o;
+    div.onclick=()=>checkAns(div,i);
+    opt.appendChild(div);
+  });
+}
+
+function startTimer(){
+  let t=10;
+  const timerDiv=document.getElementById("timer");
+  timerDiv.style.fontSize="40px";
+  timerDiv.style.transition="0.3s";
+
+  clearInterval(timer);
+  timerDiv.innerText="⏳ 10";
+
+  timer=setInterval(()=>{
+    t--;
+    timerDiv.innerText="⏳ "+t;
+    timerDiv.style.transform="scale(1.2)";
+    setTimeout(()=>{ timerDiv.style.transform="scale(1)"; },150);
+
+    if(t===0){
+      clearInterval(timer);
+      timerDiv.innerText="⏳ Süre Bitti";
+      eliminated=true;
+      loadNext();
+    }
+  },1000);
+}
+
+function checkAns(btn,i){
+  clearInterval(timer);
+  const correct=questions[round][qIndex].answer;
+  const all=document.querySelectorAll('.option');
+
+  if(i===correct){ btn.classList.add("correct"); rank.push({name:myName,time:Date.now()}); }
+  else{ btn.classList.add("wrong"); all[correct].classList.add("correct"); eliminated=true; }
+
+  all.forEach(a=>a.onclick=null);
+  document.getElementById("nextBtn").style.display="block";
+}
+
+function loadNext(){
+  document.getElementById("nextBtn").style.display="none";
+  if(eliminated){ document.getElementById("game").innerHTML="<h3>ELENDİN 😢</h3>"; return; }
+  round++;
+  if(round>4){ showFinal(); return; }
+  qIndex=0;
+  loadQuestion();
+}
+
+function showFinal(){
+  document.getElementById("game").style.display="none";
+  document.getElementById("final").style.display="block";
+
+  confetti({ particleCount: 200, spread: 80, origin: { y: 0.6 } });
+
+  // determine top 3 by fastest times (if available)
+  rank.sort((a,b)=>a.time-b.time);
+  const p1 = rank[0] ? rank[0].name : myName;
+  const p2 = rank[1] ? rank[1].name : '—';
+  const p3 = rank[2] ? rank[2].name : '—';
+
+  document.getElementById("final").innerHTML=`
+    <h2>🎉 Final! 🎉</h2>
+    <p><strong>1. ${p1}</strong></p>
+    <p>2. ${p2}</p>
+    <p>3. ${p3}</p>`;
+}
+</script>
+</body>
+</html>
